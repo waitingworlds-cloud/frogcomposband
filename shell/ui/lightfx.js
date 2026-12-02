@@ -6,7 +6,7 @@
 //   atmosphere light hangs in the air as haze, streams past pillars in shafts, shadows go cool and lights warm
 // LFX.mode picks which (bit 1 occlusion, 2 relief, 4 atmosphere). Off falls back to the picture as it was.
 'use strict';
-const LFX = { mode: 0, gl: null, cv: null, ok: false, dead: false, u: {} };
+const LFX = { mode: 7, gl: null, cv: null, ok: false, dead: false, u: {} };
 try { const v = localStorage.getItem('lfx.mode'); if (v !== null) LFX.mode = +v || 0; } catch (e) {}
 const LFX_VS = `#version 300 es
 in vec2 p; out vec2 UV; void main(){ UV = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }`;
@@ -16,6 +16,7 @@ in vec2 UV; out vec4 COLOR;
 uniform sampler2D tex;      // the map as drawn
 uniform sampler2D lmap;     // light cast: rgb = light added by sources /2, a = the room's own light
 uniform sampler2D occ;      // per square: r = stops light, g = unknown
+uniform sampler2D spr;      // what stands on the ground (creatures, items, numbers), drawn over it after the ground is lit
 uniform vec2 view_size;     // canvas pixels
 uniform vec4 grid;          // xy: canvas pixel of square (0,0) top-left, z: pixels per square, w: light samples per square
 uniform vec2 grid_n;        // squares across, down
@@ -40,9 +41,9 @@ void main(){
   vec3 c = tx(UV);
   float wall = wallAt(sq), unk = unknownAt(sq);
   vec4 L = lightAt(g); vec3 dyn = L.rgb * 2.;
-  if (unk > .5) { COLOR = vec4(c, 1.); return; }
+  bool open_ground = unk < .5;
   // ---- occlusion: floors darken toward the walls around them, most in corners; a wall's base throws a short shadow down
-  if ((mode & 1) != 0 && wall < .5) {
+  if (open_ground && (mode & 1) != 0 && wall < .5) {
     float ao = 0.;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { if (i == 0 && j == 0) continue;
       vec2 n = sq + vec2(i, j); if (wallAt(n) > .5) { float d = boxDist(g, n); ao += exp(-d * 4.) * (i != 0 && j != 0 ? .55 : 1.); } }
@@ -51,7 +52,7 @@ void main(){
     c *= 1. - occl;
   }
   // ---- relief: the art's shading as bumps, lit from each light's real direction, with a glint
-  if ((mode & 2) != 0) {
+  if (open_ground && (mode & 2) != 0) {
     vec2 s = PX * max(1., art);
     float hl = luma(tx(UV - vec2(s.x, 0.))), hr = luma(tx(UV + vec2(s.x, 0.))), hu = luma(tx(UV - vec2(0., s.y))), hd = luma(tx(UV + vec2(0., s.y)));
     vec3 N = normalize(vec3((hl - hr) * 7., (hu - hd) * 7., 1.));
@@ -70,7 +71,8 @@ void main(){
     c += spec * .9;
   }
   // ---- atmosphere: haze in the air, shafts streaming from your light past pillars, cool shadows and warm light
-  if ((mode & 4) != 0) {
+  vec4 sp = texture(spr, UV); c = mix(c, sp.rgb, sp.a);
+  if (open_ground && (mode & 4) != 0) {
     vec3 haze = vec3(0.);
     for (int i = 0; i < 8; i++) { float a = float(i) * .785398 + .4; haze += lightAt(g + vec2(cos(a), sin(a)) * 1.6).rgb * 2.; }
     haze /= 8.;
@@ -105,8 +107,8 @@ function lfxInit(src) {
     const mk = (unit, filter) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
-    LFX.t = [mk(0, gl.NEAREST), mk(1, gl.LINEAR), mk(2, gl.NEAREST)];
-    gl.uniform1i(gl.getUniformLocation(pr, 'tex'), 0); gl.uniform1i(gl.getUniformLocation(pr, 'lmap'), 1); gl.uniform1i(gl.getUniformLocation(pr, 'occ'), 2);
+    LFX.t = [mk(0, gl.NEAREST), mk(1, gl.LINEAR), mk(2, gl.NEAREST), mk(3, gl.NEAREST)];
+    gl.uniform1i(gl.getUniformLocation(pr, 'tex'), 0); gl.uniform1i(gl.getUniformLocation(pr, 'lmap'), 1); gl.uniform1i(gl.getUniformLocation(pr, 'occ'), 2); gl.uniform1i(gl.getUniformLocation(pr, 'spr'), 3);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     LFX.gl = gl; LFX.pr = pr; LFX.u = {}; LFX.ok = true;
     cv.addEventListener('webglcontextlost', () => { LFX.ok = false; cv.remove(); LFX.cv = null; src.style.opacity = ''; });
@@ -114,20 +116,31 @@ function lfxInit(src) {
   return true;
 }
 // src: the finished map canvas; d: canvas pixels per CSS pixel. Returns the canvas the screen pass should read (this one, or src)
-// bits: which parts to run. overlay: show the result over the map (the last pass); otherwise the caller copies it back into the map
-function lfxRender(src, ox, oy, T, d, bits, overlay) {
-  const want = bits && LIGHT.on && LIGHT.pack && !LFX.dead;
-  if (!want || !lfxInit(src)) { if (LFX.cv && overlay) LFX.cv.style.display = 'none'; return overlay ? src : null; }
+// Whether this frame goes through the pass: then the map is drawn in two layers, the ground into LFX.ground and
+// everything standing on it into the map canvas, and lfxRender lights the ground and lays the rest over it in one go
+function lfxReady(src) { return !!(LFX.mode && LIGHT.on && !LFX.dead && lfxInit(src)); }
+function lfxGround(src) {
+  const gc = LFX.ground || (LFX.ground = document.createElement('canvas'));
+  if (gc.width !== src.width || gc.height !== src.height) { gc.width = src.width; gc.height = src.height; }
+  const gg = gc.getContext('2d'); gg.globalCompositeOperation = 'copy'; gg.drawImage(src, 0, 0); gg.globalCompositeOperation = 'source-over';
+  return gc;
+}
+// src: the map canvas (now only what stands on the ground). Returns the canvas the screen pass should read
+function lfxRender(src, ox, oy, T, d) {
+  if (!LIGHT.pack || !LFX.ground || !lfxReady(src)) {   // cannot run after all: put the ground back under the rest, as before
+    if (LFX.ground) { const g2 = src.getContext('2d'); g2.save(); g2.setTransform(1, 0, 0, 1, 0, 0); g2.globalCompositeOperation = 'destination-over'; g2.drawImage(LFX.ground, 0, 0); g2.restore(); }
+    if (LFX.cv) LFX.cv.style.display = 'none'; return src; }
   const gl = LFX.gl, cv = LFX.cv, P = LIGHT.pack;
-  if (overlay) { cv.style.display = ''; src.style.opacity = '0'; }
+  cv.style.display = ''; src.style.opacity = '0';
   if (cv.width !== src.width || cv.height !== src.height) { cv.width = src.width; cv.height = src.height; }
   gl.viewport(0, 0, cv.width, cv.height);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, LFX.t[0]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, LFX.t[0]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, LFX.ground);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, LFX.t[1]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, P.w, P.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, P.light);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, LFX.t[2]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, P.mw, P.mh, 0, gl.RGBA, gl.UNSIGNED_BYTE, P.occ);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, LFX.t[3]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   const U = n => LFX.u[n] || (LFX.u[n] = gl.getUniformLocation(LFX.pr, n));
   gl.uniform2f(U('view_size'), cv.width, cv.height); gl.uniform4f(U('grid'), ox * d, oy * d, T * d, LIGHT.ss); gl.uniform2f(U('grid_n'), P.mw, P.mh);
-  gl.uniform1i(U('mode'), bits); gl.uniform1f(U('art'), Math.max(1, T * d / 64)); gl.uniform1f(U('time'), now() / 1000);
+  gl.uniform1i(U('mode'), LFX.mode); gl.uniform1f(U('art'), Math.max(1, T * d / 64)); gl.uniform1f(U('time'), now() / 1000);
   const ls = P.src.slice(0, 12), lv = new Float32Array(48), lc = new Float32Array(36);
   ls.forEach(([x, y, r, c, p], i) => { lv.set([x, y, r, p], i * 4); lc.set(c, i * 3); });
   gl.uniform1i(U('n_lights'), ls.length); gl.uniform4fv(U('lights'), lv); gl.uniform3fv(U('light_col'), lc);

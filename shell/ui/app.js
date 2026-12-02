@@ -792,7 +792,8 @@ function drawMap() {
   let gr = g.createRadialGradient(px, py, 10, px, py, T * 7); gr.addColorStop(0, 'rgba(255,140,60,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
   if (lon) lightPass(g, ox, oy, T, cells, mw, mh, pcx, pcy, fxl, scx, scy);
   // the ground's depth and relief (lightfx.js), before anything stands on it, so creatures and items are not shaded as if they were floor
-  if (lon && typeof LFX !== 'undefined' && (LFX.mode & 3) && lfxRender(cv, ox, oy, T, d, LFX.mode & 3, false)) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(LFX.cv, 0, 0); g.restore(); }
+  const lfxOn = lon && typeof lfxReady === 'function' && lfxReady(cv);
+  if (lfxOn) { lfxGround(cv); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.restore(); }
   for (let [sx, sy, what, c, al, kind, nm] of later) {
     if (lon && kind !== 0 && kind !== 2 && kind !== 3 && kind !== 5) { const lx = Math.round((sx - ox) / T), ly = Math.round((sy - oy) / T); if (lx >= 0 && ly >= 0 && lx < mw && ly < mh) al *= .45 + .55 * Math.min(1, lightAt(lx, ly, mw) * 1.5); }
     g.globalAlpha = al;
@@ -882,7 +883,7 @@ function drawMap() {
   const vg = g.createRadialGradient(px, py, T * 6, px, py, Math.max(W, H) * .8); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,5,6,.55)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
   drawMini(pcx, pcy, Math.ceil(W / T), Math.ceil(H / T));
   const hpf = S.p.mhp > 0 ? S.p.hp / S.p.mhp : 1;
-  const lit = typeof lfxRender === 'function' && lon ? lfxRender(cv, ox, oy, T, d, LFX.mode & 4, true) : (typeof LFX !== 'undefined' && LFX.cv && (LFX.cv.style.display = 'none'), cv);
+  const lit = lfxOn ? lfxRender(cv, ox, oy, T, d) : (typeof LFX !== 'undefined' && LFX.cv && (LFX.cv.style.display = 'none'), cv);
   postRender(lit, (x, y) => [(ox + (pcx + x - S.px + .5) * T) * d, (oy + (pcy + y - S.py + .5) * T) * d], Math.max(2, Math.round(T * d / 24)), hpf < .25 ? Math.min(1, 1 - Math.max(0, hpf) / .25) : 0);
 }
 function drawMini(pcx, pcy, vw, vh) {
