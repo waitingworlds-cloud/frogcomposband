@@ -47,7 +47,7 @@ function fxOnState(prev, cur) {
       POST.hit = { x: ax, y: ay, t: at, w: crit ? 1.3 : .7 }; if (crit && !beats) { beats++; postBeat('crit', ax, ay, at); sndPlay('crit'); }
       fxImpact(ax, ay, at, crit ? 14 : 7, melee ? Math.sign(m.dx) : 0, melee ? Math.sign(m.dy) : 0);
       if (!melee && FX.lastEl && t - FX.lastProj < 700) fxBurst(ax + .5, ay + .5, FX.lastEl, FX.lastC, false, at);
-      FX.flash[m.i] = at; FX.floats.push({ x: ax, y: ay, s: o.rh != null ? '-' + lost : '-' + (o.hp - m.hp) + '%', c: '#ffd9a8', t: at, small: 1, px: Math.sign(m.dx) * .28 });
+      FX.flash[m.i] = at; FX.floats.push({ x: ax, y: ay, s: o.rh != null ? '-' + lost : '-' + (o.hp - m.hp) + '%', c: crit ? '#ffe45c' : '#fff0c8', t: at, sz: crit ? .66 : .54, px: Math.sign(m.dx) * .28 });
     }
   }
   // swings that found nothing, and spells shrugged off, say so where they happened
@@ -63,12 +63,17 @@ function fxOnState(prev, cur) {
     for (const s of fresh) { const r = /^(.+?) (resists( a lot| somewhat)?|is unaffected|is immune)[.!]/.exec(s); if (!r) continue; const who = bare(r[1]);
       const m = cur.mons.filter(m => m.los && bare(m.n) === who).sort((a, b) => a.dist - b.dist)[0]; if (!m || shrug[m.i]) continue; shrug[m.i] = 1;
       FX.floats.push({ x: cur.px + m.dx, y: cur.py + m.dy, s: /unaffected|immune/.test(r[2]) ? 'immune' : 'resists', c: '#d7c9a0', t: t + 120, small: 1, up: .7, px: -.3 }); } }
+  const xp = (prev.p.exp != null && cur.p.exp != null) ? cur.p.exp - prev.p.exp : 0, killSaid = /\b(dies|destroyed|slain|killed)\b/i.test(said);
+  let killAt = null;
   for (const o of prev.mons) if (!seen[o.i] && o.los && o.dist <= 12 && cur.p.hp > 0) {
-    // gone from sight right after being hurt or while next to us: most likely slain
-    if (o.hp < 100 || o.dist <= 1) {
+    // gone from sight right after being hurt, while next to us, or with experience earned: most likely slain
+    if (o.hp < 100 || o.dist <= 1 || (xp > 0 && killSaid)) {
       const melee = o.dist <= 1 && !mx && !my, at = melee ? t + HIT_MS : t;
       if (melee) FX.lunge.p = { dx: o.dx, dy: o.dy, t };
       FX.puffs.push({ x: prev.px + o.dx, y: prev.py + o.dy, t: at, r: o.r });
+      // the killing blow gets its number too: what life it had left, when we know it
+      FX.floats.push({ x: prev.px + o.dx, y: prev.py + o.dy, s: o.rh != null && o.rh > 0 ? '-' + o.rh : 'slain', c: crit ? '#ffe45c' : '#fff0c8', t: at, sz: crit ? .66 : .54, px: Math.sign(o.dx) * .28 });
+      if (!killAt) killAt = { x: prev.px + o.dx, y: prev.py + o.dy, t: at };
       if (!FX.shake) FX.shake = { t: at, amp: 3, ms: 130 };
       // a unique falling, or a kill that brings a new level, gets the big finish; other kills keep the pace
       const lvl = cur.p.lev > prev.p.lev;
@@ -104,6 +109,9 @@ function fxOnState(prev, cur) {
       if (n > 0) got.push(n === tot ? '+ ' + nm.replace(/^(an?|the) /i, '') : `+${n} (${nm})`); }
     got.slice(0, 2).forEach((g, i) => FX.floats.push({ x: cur.px, y: cur.py, s: g.length > 30 ? g.slice(0, 29) + '…' : g, c: '#f1e3c4', t: t + i * 260, small: 1, up: .9 }));
   }
+  // experience earned: over the fallen creature after its number, or over us for anything else (a first spell, a trap disarmed)
+  if (xp > 0 && cur.p.hp > 0) FX.floats.push(killAt ? { x: killAt.x, y: killAt.y, s: '+' + xp.toLocaleString() + ' XP', c: '#b8a6ff', t: killAt.t + 420, sz: .46, up: -.15, life: 1400 }
+    : { x: cur.px, y: cur.py, s: '+' + xp.toLocaleString() + ' XP', c: '#b8a6ff', t: t + 120, sz: .42, up: .9, px: -.5, life: 1400 });
   const gold = cur.p.au - prev.p.au; if (gold > 0 && !cur.icky) FX.floats.push({ x: cur.px, y: cur.py, s: '+' + gold.toLocaleString() + ' gold', c: '#ffcf6a', t: t + 80, small: 1, up: .6, px: .6 });
   if (cur.p.lev > prev.p.lev) postBeat('level', cur.px, cur.py, t + 120);
   if (cur.p.lev > prev.p.lev) { const dh = cur.p.mhp - prev.p.mhp, dm = cur.p.msp - prev.p.msp;
@@ -117,7 +125,7 @@ function fxActive() {
   if (FX.scroll && t - FX.scroll.t < STEP_MS) return true;
   for (const k in FX.mons) { if (t - FX.mons[k].t < STEP_MS) return true; delete FX.mons[k]; }
   for (const k in FX.lunge) { if (t - FX.lunge[k].t < HIT_MS + HOLD_MS + BACK_MS) return true; delete FX.lunge[k]; }
-  FX.floats = FX.floats.filter(f => t - f.t < 900); FX.puffs = FX.puffs.filter(f => t - f.t < 380);
+  FX.floats = FX.floats.filter(f => t - f.t < (f.life || 900)); FX.puffs = FX.puffs.filter(f => t - f.t < 380);
   FX.parts = FX.parts.filter(p => t - p.t < p.life); FX.rings = FX.rings.filter(r => t - r.t < r.life);
   if (FX.parts.length || FX.rings.length) return true;
   for (const k in FX.flash) if (t - FX.flash[k] > 220) delete FX.flash[k];
@@ -312,8 +320,8 @@ function fxDraw(g, toXY, T) {
     if (typeof spriteFlash === 'function' && DICT.r[p.r]) spriteFlash(g, DICT.r[p.r], x, y - k * T * .15, T, (1 - k) * .8);   // the fallen creature's shape fades out
     g.globalAlpha = 1 - k; g.strokeStyle = '#ffcf9e'; g.lineWidth = 2; g.beginPath(); g.arc(x + T / 2, y + T / 2, T * (.25 + k * .55), 0, 7); g.stroke();
     g.fillStyle = '#ff8a3c'; for (let i = 0; i < 6; i++) { const a = i * 1.047 + p.x, r = T * (.2 + k * .7); g.fillRect(x + T / 2 + Math.cos(a) * r - 1.5, y + T / 2 + Math.sin(a) * r - 1.5, 3, 3); } g.globalAlpha = 1; }
-  for (const f of FX.floats) { const k = (t - f.t) / 900; if (k < 0 || k >= 1 || !f.s) continue; const [x, y] = toXY(f.x, f.y);
-    const size = Math.round(T * (f.big ? .62 : .44)), pop = k < .12 ? .7 + k / .12 * .5 : 1.2 - Math.min(1, (k - .12) / .15) * .2;
+  for (const f of FX.floats) { const k = (t - f.t) / (f.life || 900); if (k < 0 || k >= 1 || !f.s) continue; const [x, y] = toXY(f.x, f.y);
+    const size = Math.round(T * (f.sz || (f.big ? .62 : .44))), pop = k < .12 ? .7 + k / .12 * .5 : 1.2 - Math.min(1, (k - .12) / .15) * .2;
     g.save(); g.translate(x + T / 2 + (f.px || 0) * T, y - k * T * 1.1 + (f.small ? T * .1 : 0) - (f.up || 0) * T); g.scale(pop, pop); g.globalAlpha = k > .7 ? (1 - k) / .3 : 1;
     g.font = `800 ${size}px Inter`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = Math.max(3, size * .22); g.lineJoin = 'round'; g.strokeStyle = '#0b0a09'; g.strokeText(f.s, 0, 0); g.fillStyle = f.c; g.fillText(f.s, 0, 0); g.restore(); }
 }
