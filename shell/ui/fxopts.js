@@ -7,6 +7,9 @@ const FXO_ROWS = [
     { id: 'style', lab: 'Screen style', tip: 'The old-monitor look laid over the whole screen: CRT lines, glow, curve. Off shows the plain picture.', key: 'F9' },
     { id: 'moments', lab: 'Retro moments', tip: 'Brief old-film and old-screen flourishes on big events: a level, a unique falling, a hard hit.', key: 'F8' },
     { id: 'light', lab: 'Map lighting', tip: 'Light from torches and spells, with soft shadows from walls.', key: 'F7' },
+    { id: 'lfx1', lab: 'Contact shadows', tip: 'Floors darken into corners and along the foot of walls, and creatures cast a shadow away from your light.' },
+    { id: 'lfx2', lab: 'Surface relief', tip: 'Stone, brick and wood are lit from where the light really is, so their texture stands out, with a glint on hard surfaces.' },
+    { id: 'lfx4', lab: 'Atmosphere', tip: 'Light hangs in the air as a warm haze and streams past openings; shadows turn cool.' },
     { id: 'amb', lab: 'Living map', tip: 'Water ripples, lava glows, creatures sway and sleepers breathe while you think.', key: 'Shift+F7' },
   ]],
   ['Combat', [
@@ -27,6 +30,7 @@ function fxoVal(id) {
   if (id === 'moments') return !!POST.moments;
   if (id === 'light') return !!LIGHT.on;
   if (id === 'amb') return !!AMB.on;
+  if (/^lfx/.test(id)) return !!(LFX.mode & +id.slice(3));
   if (id === 'snd') return ['Off', 'All', 'Effects only'][SND.mode] || 'All';
   return !!FXO[id];
 }
@@ -37,6 +41,7 @@ function fxoStep(id, d) {
   else if (id === 'moments') { POST.moments = !POST.moments; put('post.moments', POST.moments ? '1' : '0'); }
   else if (id === 'light') { LIGHT.on = !LIGHT.on; put('light', LIGHT.on ? '1' : '0'); }
   else if (id === 'amb') { AMB.on = !AMB.on; put('amb', AMB.on ? '1' : '0'); }
+  else if (/^lfx/.test(id)) { LFX.mode ^= +id.slice(3); put('lfx.mode', LFX.mode); }
   else if (id === 'snd') { SND.mode = (SND.mode + (d < 0 ? 2 : 1)) % 3; put('snd.mode', SND.mode); if (typeof sndBed === 'function') sndBed(); if (SND.mode && typeof sndPlay === 'function') sndPlay('bell'); }
   else { FXO[id] = !FXO[id]; fxoSave(); if (id === 'pulse' && !FXO.pulse) document.body.classList.remove('lowhp'); if (id === 'parts' && !FXO.parts) { FX.parts = []; FX.rings = []; } }
   if (S && S.map) drawMap();
