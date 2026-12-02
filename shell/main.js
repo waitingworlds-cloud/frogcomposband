@@ -28,7 +28,9 @@ app.whenReady().then(async () => {
   });
   win.on('page-title-updated', e => e.preventDefault());
   // closing the window saves the game first
-  win.on('close', e => { if (!gameGone && !closing) { e.preventDefault(); closing = true; srv.quit(); setTimeout(() => app.exit(0), 5000); } });
+  win.on('close', e => { if (!gameGone && !closing) { e.preventDefault(); closing = true; srv.quit(); setTimeout(() => { srv.stop(); app.exit(0); }, 8000); } });
+  // a game that has not finished by the time the program goes (stuck at a prompt, say) is stopped with it, never left running on its own
+  process.on('exit', () => { try { srv && srv.stop(); } catch (e) {} });
   win.loadURL(`http://127.0.0.1:${srv.port}/`);
 });
 app.on('window-all-closed', () => app.quit());
