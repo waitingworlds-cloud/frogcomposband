@@ -3143,6 +3143,7 @@ void do_cmd_fire_aux2(obj_ptr bow, obj_ptr arrows, int sx, int sy, int tx, int t
             {
                 char c = object_char(&arrow);
                 byte a = object_attr(&arrow);
+                { extern int shell_fly_k; shell_fly_k = arrow.k_idx; }
 
                 /* Draw, Hilite, Fresh, Pause, Erase */
                 print_rel(c, a, ny, nx);

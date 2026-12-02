@@ -5,6 +5,9 @@ const path = require('path'), fs = require('fs');
 const { start } = require('./server.js');
 
 let win = null, srv = null, gameGone = false, closing = false;
+// one copy at a time: two would share one save. A second launch brings the open window forward instead
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
 app.whenReady().then(async () => {
   // packaged: <folder>/game/frogcomposband.exe beside the program; from source: the repository
@@ -25,7 +28,9 @@ app.whenReady().then(async () => {
   });
   win.on('page-title-updated', e => e.preventDefault());
   // closing the window saves the game first
-  win.on('close', e => { if (!gameGone && !closing) { e.preventDefault(); closing = true; srv.quit(); setTimeout(() => app.exit(0), 5000); } });
+  win.on('close', e => { if (!gameGone && !closing) { e.preventDefault(); closing = true; srv.quit(); setTimeout(() => { srv.stop(); app.exit(0); }, 8000); } });
+  // a game that has not finished by the time the program goes (stuck at a prompt, say) is stopped with it, never left running on its own
+  process.on('exit', () => { try { srv && srv.stop(); } catch (e) {} });
   win.loadURL(`http://127.0.0.1:${srv.port}/`);
 });
 app.on('window-all-closed', () => app.quit());
