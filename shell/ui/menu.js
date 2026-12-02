@@ -205,6 +205,7 @@ function menuCards(rows, b) {
   const footRow = r => /^Move to <dir>, Select to Enter, Cancel to ESC/.test(r.s.trim()) ? '<span class="row" data-key="Esc" style="cursor:pointer"><span class="key">Esc</span>Close</span><span class="mhint">click a choice, or use the arrows and Enter</span>' : rowHtml(r.y, r.s.search(/\S/), b.x1 + 1);
   return `<div class="pane npanel menup mcards${tw ? ' mjournal mopts' : ''}">${title ? `<div class="mtitle ctitle">${tw ? `${esc(tw[0])}<small>${esc(tw[1])}</small>` : rowHtml(title.y, title.s.search(/\S/), b.x1 + 1)}</div>` : ''}
     ${menuNote()}${groups.map(g => `<div class="mgrid">${g.map(card).join('')}</div>`).join('')}
+    ${tw && tw[0] === 'Options' ? '<div class="mgrid"><div class="mcard" data-fxopen="1"><span class="key">F10</span><span class="ml"><span class="mw">Effects</span><small class="mwd">screen style, numbers, shake, sound</small></span></div></div>' : ''}
     ${foot.length ? `<div class="mfoot">${foot.map(footRow).join('<br>')}${digitKeys(foot)}</div>` : ''}</div>`;
 }
 // a number asked below a menu ("Delay Factor (0-9 or ESC to accept)"): each digit is a button

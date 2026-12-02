@@ -9,7 +9,7 @@ const CONTROLS = [
   ]],
   ['Keys', [
     ['x', 'explore until something turns up (original keys)'], ['i e m C M ~', 'pack, gear, spells, character, map, journal: tabs of one window'], ['F1', 'this card'], ['Esc', 'game menu, when nothing is open'], ['F6', 'sound: on, effects only, off'], ['F7', 'map lighting'], ['Shift+F7', 'living map: ripples, flicker, sway'],
-    ['F8', 'retro moments'], ['F9', 'screen style (Shift+F9 back)'], ['Ctrl + / Ctrl −', 'interface size'], ['F11', 'full screen'], ['Ctrl+1 … Ctrl+0', 'hotbar slots'], ['?', "the game's own help"],
+    ['F8', 'retro moments'], ['F9', 'screen style (Shift+F9 back)'], ['F10', 'effects: turn each one on or off'], ['Ctrl + / Ctrl −', 'interface size'], ['F11', 'full screen'], ['Ctrl+1 … Ctrl+0', 'hotbar slots'], ['?', "the game's own help"],
   ]],
 ];
 function controlsToggle(force) {
@@ -31,7 +31,7 @@ function controlsKey(e) {
 
 // Esc with nothing open: a small game menu. Every entry is the game's own key, so nothing here is new to learn
 const GMENU = [['C', 'Character', 'C'], ['i', 'Pack', 'i'], ['e', 'Gear', 'e'], ['M', 'Map', 'M'], ['~', 'Journal', '~'], ['Ctrl+P', 'Messages', '\x10'],
-  ['=', 'Options', '='], ['?', 'Help', '?'], ['F1', 'Mouse and keys', 'F1'], ['X', 'Every command', 'X'], ['Ctrl+S', 'Save', '\x13'], ['Ctrl+X', 'Save and quit', '\x18']];
+  ['=', 'Options', '='], ['F10', 'Effects', 'F10'], ['?', 'Help', '?'], ['F1', 'Mouse and keys', 'F1'], ['X', 'Every command', 'X'], ['Ctrl+S', 'Save', '\x13'], ['Ctrl+X', 'Save and quit', '\x18']];
 function gmenuToggle(force) {
   let el = document.getElementById('gmenu');
   if (el && force !== true) { el.remove(); return; }
@@ -42,7 +42,7 @@ function gmenuToggle(force) {
     <div class="nfoot"><span class="grow"></span><span class="row" data-gmclose="1"><span class="key">Esc</span>back to the game</span></div></div>`;
   el.addEventListener('mousedown', e => {
     e.stopPropagation(); const r = e.target.closest('[data-gm]');
-    if (r) { const v = GMENU[+r.dataset.gm][2]; el.remove(); if (v === 'F1') controlsToggle(true); else sendText(v === 'X' ? 'X' : cmd(v)); return; }
+    if (r) { const v = GMENU[+r.dataset.gm][2]; el.remove(); if (v === 'F1') controlsToggle(true); else if (v === 'F10') fxoToggle(true); else sendText(v === 'X' ? 'X' : cmd(v)); return; }
     if (e.target === el || e.target.closest('[data-gmclose]')) el.remove();
   });
   document.body.appendChild(el);
@@ -55,7 +55,7 @@ function gmenuKey(e) {
   if (el) {
     if (e.key === 'Escape') { el.remove(); return true; }
     const hit = GMENU.find(([k]) => k === e.key || (k.startsWith('Ctrl+') && e.ctrlKey && e.key.toLowerCase() === k.slice(5).toLowerCase()));
-    el.remove(); if (hit) { if (hit[2] === 'F1') controlsToggle(true); else sendText(hit[2] === 'X' ? 'X' : cmd(hit[2])); return true; }
+    el.remove(); if (hit) { if (hit[2] === 'F1') controlsToggle(true); else if (hit[2] === 'F10') fxoToggle(true); else sendText(hit[2] === 'X' ? 'X' : cmd(hit[2])); return true; }
     return false;
   }
   if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.repeat && gap > 400 && gmenuFree()) { gmenuToggle(true); return true; }   // a quick run of Escapes is clearing things, not asking for the menu

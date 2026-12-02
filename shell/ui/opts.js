@@ -46,7 +46,7 @@ function optsHtml() {
   const mw = typeof MENU_WORDS !== 'undefined' && MENU_WORDS[o.title], title = /^Birth Option/i.test(o.title) ? 'Starting rules' : mw ? mw[0] : o.title, scored = /effect score/i.test(o.title) || o.rows.some(r => /\(\*\)/.test(r.label || ''));
   return `<div class="pane npanel optp"><div class="tabs"><div class="on">${esc(title)}</div></div>
     ${scored ? '<div class="onote">These are fixed once your character is made. Options marked <span class="oscore">score</span> change how your final score is counted.</div>' : ''}
-    <div class="ohd"><span class="btn" data-key="\x1b">&lsaquo; All options</span><b>${esc(title)}</b>${mw && mw[1] ? `<i>${esc(mw[1])}</i>` : ''}</div>
+    <div class="ohd"><span class="btn" data-key="\x1b">&lsaquo; All options</span><b>${esc(title)}</b>${mw && mw[1] ? `<i>${esc(mw[1])}</i>` : ''}<span class="grow"></span><span class="btn" data-fxopen="1">Effects <span class="key">F10</span></span></div>
     <div class="orows">${body}</div>
     <div class="nfoot"><span class="sub">${o.browse ? 'These are set when a character is created and can only be viewed here.' : 'Click an option to change it. Hover for what it does.'}</span><span class="grow"></span>
       ${o.freq ? '<span class="row" data-key="F"><span class="key">F</span>how often</span>' : ''}${o.help ? '<span class="row" data-key="?"><span class="key">?</span>help</span>' : ''}<span class="row" data-key="\x1b"><span class="key">Esc</span>${o.browse ? 'close' : 'done'}</span></div></div>`;

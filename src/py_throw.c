@@ -35,6 +35,7 @@ void _animate(py_throw_ptr context)
     {
         char c = object_char(context->obj);
         byte a = object_attr(context->obj);
+        { extern int shell_fly_k; shell_fly_k = context->obj->k_idx; }
 
         /* Draw, Hilite, Fresh, Pause, Erase */
         print_rel(c, a, y, x);

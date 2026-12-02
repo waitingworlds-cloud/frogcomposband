@@ -51,6 +51,8 @@ extern int ui_screen_depth(void);
 /* a describe page as rows of text and colours (64 wide, at most 48 rows) */
 static void _doc_rows(doc_ptr doc);
 int shell_proj_gf = 0;
+/* the item kind now flying across the map (an arrow fired, a dagger thrown), so the interface draws it as itself */
+int shell_fly_k = 0;
 static cptr _gf_elem(int gf)
 {
     switch (gf)
@@ -66,7 +68,9 @@ static cptr _gf_elem(int gf)
     case GF_LITE: case GF_HOLY_FIRE: return "light";
     case GF_MANA: case GF_CHAOS: case GF_NEXUS: case GF_DISENCHANT: case GF_CONFUSION: case GF_TIME:
     case GF_GRAVITY: case GF_DISINTEGRATE: case GF_PSY_SPEAR: case GF_PSI: case GF_PSI_STORM: return "arcane";
-    case GF_SHARDS: case GF_ROCK: case GF_ARROW: case GF_MISSILE: case GF_FORCE: case GF_SOUND: case GF_INERT: return "shard";
+    case GF_ARROW: return "arrow";
+    case GF_MISSILE: return "arcane";
+    case GF_SHARDS: case GF_ROCK: case GF_FORCE: case GF_SOUND: case GF_INERT: return "shard";
     }
     return NULL;
 }
@@ -409,6 +413,7 @@ static void shell_command(char *line)
 static bool shell_pump(bool wait)
 {
     bool got = FALSE;
+    if (wait) shell_proj_gf = shell_fly_k = 0;   /* waiting for a key: whatever was flying has landed */
     for (;;)
     {
         fd_set fds;
@@ -921,6 +926,7 @@ static void send_frame(void)
             cptr e = _gf_elem(shell_proj_gf);
             if (e) o_fmt("\"gf\":\"%s\",", e);
         }
+        if (shell_fly_k && character_generated && !character_icky) o_fmt("\"fly\":%d,", shell_fly_k);
         /* A screen drawn over a saved one is told apart from it cell by cell, so a letter that happens to match the
            screen underneath would be lost. On a full screen (a sheet, a list, a page of help) what is drawn is a block
            of rows: within each block, everything between its left and right edge belongs to it. */

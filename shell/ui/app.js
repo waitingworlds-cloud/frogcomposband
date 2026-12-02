@@ -121,7 +121,7 @@ function leaveGame() { sendRaw('E'); try { window.close(); } catch (e) {} }
 document.addEventListener('click', e => { if (e.target.closest('#again')) playAgain(); else if (e.target.closest('#leave')) leaveGame(); });
 addEventListener('keydown', e => {
   if (GAMEOVER) { if (e.key === 'Enter') playAgain(); else if (e.key === 'Escape') leaveGame(); e.preventDefault(); return; }
-  if (askKey(e) || pickKey(e) || spbKey(e) || shopKey(e) || itemsKey(e) || hotbarKey(e) || ambKey(e) || gmenuKey(e) || controlsKey(e) || ctxKey(e) || postKey(e) || sndKey(e) || exploreKey(e)) { e.preventDefault(); return; }
+  if ((typeof fxoKey === 'function' && fxoKey(e)) || askKey(e) || pickKey(e) || spbKey(e) || shopKey(e) || itemsKey(e) || hotbarKey(e) || ambKey(e) || gmenuKey(e) || controlsKey(e) || ctxKey(e) || postKey(e) || sndKey(e) || exploreKey(e)) { e.preventDefault(); return; }
   if (e.key === 'F11' || e.key === 'F12' || (e.ctrlKey && /^[-+=0]$/.test(e.key))) return;   // window keys stay with the window
   if (e.metaKey) return;
   let handled = true;
@@ -166,7 +166,7 @@ function onMsg(m) {
   else if (m.t === 'f') {
     if (m.w !== G.w || m.h !== G.h) { G.w = m.w; G.h = m.h; G.s = Array(m.h).fill(' '.repeat(m.w)); G.a = Array(m.h).fill(null).map(() => new Uint8Array(m.w)); }
     for (const r of m.rows) { G.s[r.y] = r.s; const a = G.a[r.y]; for (let x = 0; x < m.w; x++) a[x] = parseInt(r.a.substr(x * 2, 2), 16); }
-    G.cx = m.cx; G.cy = m.cy; G.cv = m.cv; G.lk = m.lk || null; G.gf = m.gf || null; G.icky = m.icky; G.ov = m.ov;
+    G.cx = m.cx; G.cy = m.cy; G.cv = m.cv; G.lk = m.lk || null; G.gf = m.gf || null; G.fly = m.fly || null; G.icky = m.icky; G.ov = m.ov;
     if (!ftimer) ftimer = setTimeout(() => { ftimer = 0; schedule(); }, 22);
     ctxOnFrame();
   }
@@ -606,9 +606,10 @@ function loadTiles() {
 }
 const tkey = s => String(s || '').toLowerCase().replace(/[&~#]/g, '').replace(/\s+/g, ' ').trim().replace(/^(an?|the) /, '');
 // magic and missiles in flight: the game shows them as * | - / \ in a colour; here they are bolts and bursts of light
-function drawSpell(g, x, y, T, ch, c) {
+function drawSpell(g, x, y, T, ch, c, lx, ly) {
   const dir = { '|': [0, 1], '-': [1, 0], '/': [1, -1], '\\': [1, 1] }[ch], cx = x + T / 2, cy = y + T / 2;
   if (!dir && ch !== '*') return false;
+  if (dir && lx != null && typeof fxBoltDraw === 'function') { fxBoltDraw(g, x, y, T, ch, c, lx, ly); return true; }
   g.save(); g.globalCompositeOperation = 'lighter';
   const halo = g.createRadialGradient(cx, cy, 0, cx, cy, T * (dir ? .8 : .95)); halo.addColorStop(0, c); halo.addColorStop(1, 'rgba(0,0,0,0)');
   g.globalAlpha = dir ? .5 : .75; g.fillStyle = halo; g.fillRect(x - T, y - T, T * 3, T * 3); g.globalAlpha = 1;
@@ -731,10 +732,10 @@ function drawMap() {
   const x0 = Math.max(0, Math.floor(-ox / T)), x1 = Math.min(mw - 1, Math.ceil((W - ox) / T)), y0 = Math.max(0, Math.floor(-oy / T)), y1 = Math.min(mh - 1, Math.ceil((H - oy) / T));
   const dayOut = S.p && !S.p.dlvl && !S.p.wild && S.p.hour >= 6 && S.p.hour < 18 ? Math.min(1, .65 + .12 * Math.min(S.p.hour - 6, 17 - S.p.hour)) : 0;   // above ground by day: the open ground takes a wash of daylight
   const later = [], fxl = [], lon = LIGHT.on, gridOk = !S.stale && !G.icky && !G.ov && BASE, ml = S.rmsg;
-  // something thrown or shot is drawn as itself while it flies, not as the game's letter for it
-  const flyK = typeof LASTPICK !== 'undefined' && LASTPICK && LASTPICK.o && Date.now() - LASTPICK.t < 5000 && DICT && DICT.k ? DICT.k[LASTPICK.o.ki] : null;
-  const fly = flyK && TS && TS.obj && TS.obj[tkey(objArt(LASTPICK.o.ki))] ? { ch: String.fromCharCode(flyK[3]), art: objArt(LASTPICK.o.ki) } : null;
-  const fxPush = (sx, sy, ch, at) => later.push(fly && ch === fly.ch ? [sx, sy, 0, 0, 1, 1, fly.art] : [sx, sy, ch, col(at), 1, 0]);
+  // something fired or thrown is drawn as itself while it flies (the game says which item kind it is), not as the game's letter for it
+  const flyK = G.fly && DICT && DICT.k ? DICT.k[G.fly] : null;
+  const fly = flyK ? { ch: String.fromCharCode(flyK[3]), tv: flyK[1], art: objArt(G.fly) } : null;
+  const fxPush = (sx, sy, ch, at) => later.push(fly && ch === fly.ch ? [sx, sy, ch, col(at), 1, 5, fly] : [sx, sy, ch, col(at), 1, 0]);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const c = cells[y * mw + x], gy = S.gy + y - pcy, gx = S.gx + x - pcx;
     // what the game's own grid shows here: at rest (base) and right now (spell effects in flight)
@@ -791,7 +792,7 @@ function drawMap() {
   let gr = g.createRadialGradient(px, py, 10, px, py, T * 7); gr.addColorStop(0, 'rgba(255,140,60,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
   if (lon) lightPass(g, ox, oy, T, cells, mw, mh, pcx, pcy, fxl, scx, scy);
   for (let [sx, sy, what, c, al, kind, nm] of later) {
-    if (lon && kind !== 0 && kind !== 2 && kind !== 3) { const lx = Math.round((sx - ox) / T), ly = Math.round((sy - oy) / T); if (lx >= 0 && ly >= 0 && lx < mw && ly < mh) al *= .45 + .55 * Math.min(1, lightAt(lx, ly, mw) * 1.5); }
+    if (lon && kind !== 0 && kind !== 2 && kind !== 3 && kind !== 5) { const lx = Math.round((sx - ox) / T), ly = Math.round((sy - oy) / T); if (lx >= 0 && ly >= 0 && lx < mw && ly < mh) al *= .45 + .55 * Math.min(1, lightAt(lx, ly, mw) * 1.5); }
     g.globalAlpha = al;
     if (kind === 1 && sprite(g, 'obj', nm, sx, sy, T)) { g.globalAlpha = 1; continue; }
     if (kind === 2) { const mo = nm ? fxMon(nm.i) : [0, 0], lu = nm ? fxLunge(nm.i) : [0, 0], mx2 = sx + (mo[0] + lu[0]) * T, my2 = sy + (mo[1] + lu[1] + ambBob(nm, nm && nm.i)) * T; drawToken(g, mx2, my2, T, DICT.r[what] || ['?', 63, 1, 0, 0]);
@@ -800,7 +801,8 @@ function drawMap() {
       // a thin ring at your feet, so you find yourself at a glance on a dark or busy map
       g.save(); g.globalAlpha = .7; g.strokeStyle = '#ff9a4a'; g.lineWidth = Math.max(1.2, T / 26); g.beginPath(); g.ellipse(sx + T / 2, sy + T * .94, T * .44, T * .14, 0, 0, Math.PI * 2); g.stroke(); g.restore();
       if (!heroSprite(g, sx, sy, T)) drawMob(g, MOBS['@'], sx, sy, T); }
-    else if (kind === 0 && drawSpell(g, sx, sy, T, what, c)) { fxSpell(S.px + Math.round((sx - ox) / T) - pcx, S.py + Math.round((sy - oy) / T) - pcy, what, c); }
+    else if (kind === 5) fxFlyDraw(g, sx, sy, T, nm, c, S.px + Math.round((sx - ox) / T) - pcx, S.py + Math.round((sy - oy) / T) - pcy);
+    else if (kind === 0 && drawSpell(g, sx, sy, T, what, c, S.px + Math.round((sx - ox) / T) - pcx, S.py + Math.round((sy - oy) / T) - pcy)) { fxSpell(S.px + Math.round((sx - ox) / T) - pcx, S.py + Math.round((sy - oy) / T) - pcy, what, c); }
     else { g.font = `700 ${Math.round(T * (kind ? .62 : .66))}px Inter`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = '#0b0a09'; g.lineJoin = 'round'; g.strokeText(what, sx + T / 2, sy + T / 2 + 1); g.fillStyle = c; g.fillText(what, sx + T / 2, sy + T / 2 + 1); }
     g.globalAlpha = 1;
   }
