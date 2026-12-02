@@ -791,13 +791,15 @@ function drawMap() {
   const px = ox + (pcx + .5 - scx) * T, py = oy + (pcy + .5 - scy) * T; g.globalCompositeOperation = 'lighter';
   let gr = g.createRadialGradient(px, py, 10, px, py, T * 7); gr.addColorStop(0, 'rgba(255,140,60,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
   if (lon) lightPass(g, ox, oy, T, cells, mw, mh, pcx, pcy, fxl, scx, scy);
+  // the ground's depth and relief (lightfx.js), before anything stands on it, so creatures and items are not shaded as if they were floor
+  if (lon && typeof LFX !== 'undefined' && (LFX.mode & 3) && lfxRender(cv, ox, oy, T, d, LFX.mode & 3, false)) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(LFX.cv, 0, 0); g.restore(); }
   for (let [sx, sy, what, c, al, kind, nm] of later) {
     if (lon && kind !== 0 && kind !== 2 && kind !== 3 && kind !== 5) { const lx = Math.round((sx - ox) / T), ly = Math.round((sy - oy) / T); if (lx >= 0 && ly >= 0 && lx < mw && ly < mh) al *= .45 + .55 * Math.min(1, lightAt(lx, ly, mw) * 1.5); }
     g.globalAlpha = al;
     if (kind === 1 && sprite(g, 'obj', nm, sx, sy, T)) { g.globalAlpha = 1; continue; }
-    if (kind === 2) { const mo = nm ? fxMon(nm.i) : [0, 0], lu = nm ? fxLunge(nm.i) : [0, 0], mx2 = sx + (mo[0] + lu[0]) * T, my2 = sy + (mo[1] + lu[1] + ambBob(nm, nm && nm.i)) * T; drawToken(g, mx2, my2, T, DICT.r[what] || ['?', 63, 1, 0, 0]);
+    if (kind === 2) { const mo = nm ? fxMon(nm.i) : [0, 0], lu = nm ? fxLunge(nm.i) : [0, 0], mx2 = sx + (mo[0] + lu[0]) * T, my2 = sy + (mo[1] + lu[1] + ambBob(nm, nm && nm.i)) * T; if (typeof lfxShadow === 'function') lfxShadow(g, mx2, my2, T, nm ? nm.dx : 0, nm ? nm.dy : 0, al); drawToken(g, mx2, my2, T, DICT.r[what] || ['?', 63, 1, 0, 0]);
       const fl2 = nm ? fxFlash(nm.i) : 0; if (fl2 && spriteFlash(g, DICT.r[what], mx2, my2, T, fl2)) { /* drawn */ } else if (fl2) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = fl2 * .85; g.fillStyle = '#fff'; g.beginPath(); g.arc(mx2 + T / 2, my2 + T / 2, T * .42, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; } }
-    else if (kind === 3) { const lu = fxLunge('p'); sx += lu[0] * T; sy += lu[1] * T;
+    else if (kind === 3) { const lu = fxLunge('p'); sx += lu[0] * T; sy += lu[1] * T; if (typeof lfxShadow === 'function') lfxShadow(g, sx, sy, T, 0, 0, 1);
       // a thin ring at your feet, so you find yourself at a glance on a dark or busy map
       g.save(); g.globalAlpha = .7; g.strokeStyle = '#ff9a4a'; g.lineWidth = Math.max(1.2, T / 26); g.beginPath(); g.ellipse(sx + T / 2, sy + T * .94, T * .44, T * .14, 0, 0, Math.PI * 2); g.stroke(); g.restore();
       if (!heroSprite(g, sx, sy, T)) drawMob(g, MOBS['@'], sx, sy, T); }
@@ -880,7 +882,8 @@ function drawMap() {
   const vg = g.createRadialGradient(px, py, T * 6, px, py, Math.max(W, H) * .8); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,5,6,.55)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
   drawMini(pcx, pcy, Math.ceil(W / T), Math.ceil(H / T));
   const hpf = S.p.mhp > 0 ? S.p.hp / S.p.mhp : 1;
-  postRender(cv, (x, y) => [(ox + (pcx + x - S.px + .5) * T) * d, (oy + (pcy + y - S.py + .5) * T) * d], Math.max(2, Math.round(T * d / 24)), hpf < .25 ? Math.min(1, 1 - Math.max(0, hpf) / .25) : 0);
+  const lit = typeof lfxRender === 'function' && lon ? lfxRender(cv, ox, oy, T, d, LFX.mode & 4, true) : (typeof LFX !== 'undefined' && LFX.cv && (LFX.cv.style.display = 'none'), cv);
+  postRender(lit, (x, y) => [(ox + (pcx + x - S.px + .5) * T) * d, (oy + (pcy + y - S.py + .5) * T) * d], Math.max(2, Math.round(T * d / 24)), hpf < .25 ? Math.min(1, 1 - Math.max(0, hpf) / .25) : 0);
 }
 function drawMini(pcx, pcy, vw, vh) {
   const cv = $('#mini'); if (!cv) return;

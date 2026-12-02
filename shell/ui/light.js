@@ -69,6 +69,17 @@ function lightPass(g, ox, oy, T, cells, mw, mh, pcx, pcy, fxl, scx, scy) {
     const e = art ? .3 : .16, i3 = k * 3; A[o] = Math.min(255, (r - AM[i3]) * 255 * e); A[o + 1] = Math.min(255, (gg - AM[i3 + 1]) * 255 * e); A[o + 2] = Math.min(255, (b - AM[i3 + 2]) * 255 * e); A[o + 3] = 255;
   }
   for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) { const k = ((y * ss + (ss >> 1)) * w + x * ss + (ss >> 1)) * 3; LIGHT.lum[y * mw + x] = Math.min(1, (L[k] + L[k + 1] + L[k + 2]) / 3); }
+  // what the graphics-card pass (lightfx.js) needs: the light each source added, the room's own light, and which squares are walls
+  if (typeof LFX !== 'undefined' && LFX.mode) {
+    const P = LIGHT.pack && LIGHT.pack.w === w && LIGHT.pack.h === h ? LIGHT.pack : (LIGHT.pack = { w, h, mw, mh, light: new Uint8Array(w * h * 4), occ: new Uint8Array(mw * mh * 4) });
+    const D = P.light, O = P.occ;
+    for (let k = 0, o = 0, n = w * h; k < n; k++, o += 4) { const i3 = k * 3;
+      D[o] = Math.min(255, Math.max(0, (L[i3] - AM[i3]) * 127.5)); D[o + 1] = Math.min(255, Math.max(0, (L[i3 + 1] - AM[i3 + 1]) * 127.5)); D[o + 2] = Math.min(255, Math.max(0, (L[i3 + 2] - AM[i3 + 2]) * 127.5));
+      D[o + 3] = Math.min(255, (AM[i3] + AM[i3 + 1] + AM[i3 + 2]) * 85); }
+    for (let i = 0; i < mw * mh; i++) { O[i * 4] = opq[i] === 1 ? 255 : 0; O[i * 4 + 1] = opq[i] === 2 ? 255 : 0; }
+    P.src = src.slice().sort((a, b) => (b[4] * b[2]) - (a[4] * a[2]));
+    if (src.length && src[0][3] === WARM) { const pl = src.find(s => s[3] === WARM && Math.abs(s[0] - (pcx + .5 - scx)) < .2); if (pl) P.src = [pl].concat(P.src.filter(s => s !== pl)); }
+  } else LIGHT.pack = null;
   LIGHT.mul.getContext('2d').putImageData(LIGHT.mi, 0, 0); LIGHT.add.getContext('2d').putImageData(LIGHT.ai, 0, 0);
   g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.globalCompositeOperation = 'multiply'; g.drawImage(LIGHT.mul, ox, oy, mw * T, mh * T);

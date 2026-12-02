@@ -248,6 +248,7 @@ function fxBoltDir(ch, lx, ly, free) {
 }
 const seg = (g, x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
 function fxBoltDraw(g, x, y, T, ch, c, lx, ly) {
+  c = c || '#ffffff';
   const el = (G && G.gf) || fxElem(c), t = now();
   if (el === 'arrow') { fxMissile(g, x, y, T, 17, null, fxBoltDir(ch, lx, ly, true), t); return; }
   const [ux, uy] = fxBoltDir(ch, lx, ly), px = -uy, py = ux, cx = x + T / 2, cy = y + T / 2, fl = 1 + .1 * Math.sin(t * .05 + lx * 3);
