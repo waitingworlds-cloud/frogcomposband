@@ -5,6 +5,9 @@ const path = require('path'), fs = require('fs');
 const { start } = require('./server.js');
 
 let win = null, srv = null, gameGone = false, closing = false;
+// one copy at a time: two would share one save. A second launch brings the open window forward instead
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
 app.whenReady().then(async () => {
   // packaged: <folder>/game/frogcomposband.exe beside the program; from source: the repository
